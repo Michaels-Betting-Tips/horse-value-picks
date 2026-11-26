@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horse Value Picks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a racing paper's form page: plain, factual, honest about losing runs.
+   IDEA: the racecard: runners in time order, ruled lines, the selection explained underneath.
+   PICTURE: the masthead's running profit line beside the record, then the day's card as a big ruled table.
+   COLOUR and TYPE: racing green masthead, white card, silk yellow for the line and winners; Barlow Condensed figures, Barlow text.
+   LAYOUT: green masthead band (record + P/L line), then the card for the chosen day, then the notes. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1410);--ink:light-dark(#111a15,#e6eee8);--muted:light-dark(#56635a,#9fb1a6);
+--rule:light-dark(#dde4df,#24322b);--green:light-dark(#0b4a2c,#0f3a24);--on:#f3f7f4;--gold:#f2c230;
+--win:light-dark(#08743b,#62d697);--place:light-dark(#8a5d00,#f2c230);--lose:light-dark(#b42318,#ff8f85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mast{background:var(--green);color:var(--on)}
+h1,h2,.num,td.t{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700}
+h1{font-size:clamp(36px,5vw,52px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+h2{font-size:30px;line-height:1.1;margin:0}
+.lead{font-size:18px;margin:0 0 6px;max-width:70ch}
+.sub{font-size:14px;margin:0;opacity:.85}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:stretch;margin-top:22px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.2);align-content:stretch}
+.tile{background:var(--green);padding:14px 16px}
+.tile .num{font-size:clamp(30px,4vw,42px);line-height:1;white-space:nowrap}
+.tile .lab{font-size:13px;opacity:.85;margin-top:4px}
+.chart{display:flex;flex-direction:column;gap:6px}
+.fig{position:relative;min-height:230px;flex:1;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.05)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.figmsg{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;font-size:15px;opacity:.85}
+.tip{position:absolute;pointer-events:none;background:#fff;color:#111;border-radius:6px;padding:4px 8px;font-size:13px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px}
+select{font:inherit;font-size:16px;min-height:44px;padding:6px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.note{color:var(--muted);font-size:15px;margin:0 0 14px;max-width:80ch}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}
+td{padding:12px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th.n,td.n{text-align:right;white-space:nowrap}
+td.t{font-size:22px;line-height:1.1;white-space:nowrap}
+.horse{font-weight:600;font-size:17px}
+.small{color:var(--muted);font-size:14px;margin-top:2px}
+.mnote{font-size:14px;margin-top:4px;color:var(--place)}
+.won{color:var(--win);font-weight:600}.placed{color:var(--place);font-weight:600}.lost{color:var(--lose)}.other{color:var(--muted)}
+.nowrap{white-space:nowrap}
+.empty{color:var(--muted)}
+details{max-width:80ch;color:var(--muted);margin-top:28px;border-top:1px solid var(--rule);padding-top:8px}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
+details p{margin:8px 0 0}
+@media(max-width:780px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px;font-family:Barlow,sans-serif;font-weight:400}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<header class="mast band"><div class="wrap">
+  <h1>Horse Value Picks</h1>
+  <p class="lead" id="lead">Loading the picks…</p>
+  <p class="sub">Horses whose form ratings give them a better chance than their price. New picks each evening for the next day, rechecked each morning, results added each night.</p>
+  <p class="sub" id="updated"></p>
+  <div class="top">
+    <div class="tiles">
+      <div class="tile"><div class="num" id="t-settled">–</div><div class="lab">Picks settled</div></div>
+      <div class="tile"><div class="num" id="t-win">–</div><div class="lab">Winners</div></div>
+      <div class="tile"><div class="num" id="t-strike">–</div><div class="lab">Strike rate</div></div>
+      <div class="tile"><div class="num" id="t-placed">–</div><div class="lab">Placed (each-way)</div></div>
+      <div class="tile"><div class="num" id="t-pl">–</div><div class="lab">Profit/loss (points)</div></div>
+      <div class="tile"><div class="num" id="t-roi">–</div><div class="lab">Return on stakes</div></div>
+    </div>
+    <div class="chart">
+      <div class="fig" id="fig" role="img" aria-label="Running profit or loss in points after each race day"></div>
+      <p class="sub">Running profit/loss in points after each race day, 1 point per pick</p>
+    </div>
+  </div>
+</div></header>
+<main class="band"><div class="wrap">
+  <div class="bar"><h2 id="dayhead">Picks</h2><select id="day" aria-label="Race day"></select></div>
+  <p class="note" id="daynote"></p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Time</th><th>Course</th><th>Horse and why</th><th>Bet</th><th class="n">Price</th><th class="n">Don't take below</th><th class="n">Chance v price</th><th>Confidence</th><th>Result</th><th class="n">P/L</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="10" class="empty">Loading…</td></tr></tbody>
+  </table></div>
+  <details id="how"><summary>How the picks work</summary>
+    <p>Each pick is a horse whose form ratings (Racing Post RPR and Topspeed, or At The Races' rating) rank it higher than its price suggests. Chance v price compares a rough estimate of its chance of winning with the chance its price implies.</p>
+    <p>Don't take below: the shortest price at which it is still value. Prices are the best available when the pick was made, not always bet365's, so check before backing.</p>
+    <p>Profit/loss stakes 1 point per pick at the price shown. Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners, void races and picks withdrawn in the morning recheck don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
+    <p>Confidence is Medium, Low–Medium or Low. Most picks lose; the aim is that the winners pay for the losers over time. 18+ only. Bet only what you can afford to lose (BeGambleAware.org).</p>
+  </details>
+</div></main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const has = v => v !== null && v !== undefined && v !== '';
+  const SETTLED = ['Won', 'Placed', 'Lost'];
+  const fmtDay = s => { const d = new Date(String(s) + 'T12:00:00Z'); return isNaN(d) ? String(s) : d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'}); };
+  const signed = v => (Number(v) > 0 ? '+' : '') + Number(v).toFixed(2);
+  const fig = $('fig'), sel = $('day');
+  let picks = [], days = [], byDay = [], current = null;
+
+  const nice = s => { const p = 10 ** Math.floor(Math.log10(s)), f = s / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+
+  function draw() {
+    const W = fig.clientWidth, H = fig.clientHeight;
+    if (!W || !H) return;
+    if (!byDay.length) { fig.innerHTML = '<div class="figmsg">The line starts once the first results are in.</div>'; return; }
+    const m = {t: 16, r: 18, b: 28, l: 46};
+    let lo = Math.min(0, ...byDay.map(d => d.cum)), hi = Math.max(0, ...byDay.map(d => d.cum));
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const st = nice((hi - lo) / 4); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+    const n = byDay.length;
+    const x = i => n === 1 ? (m.l + W - m.r) / 2 : m.l + i * (W - m.l - m.r) / (n - 1);
+    const y = v => m.t + (hi - v) * (H - m.t - m.b) / (hi - lo);
+    let g = '';
+    for (let v = lo; v <= hi + st / 2; v += st) {
+      const yy = y(v).toFixed(1);
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="rgba(255,255,255,${v === 0 ? .55 : .15})" ${v === 0 ? 'stroke-dasharray="4 4"' : ''}/>`;
+      g += `<text x="${m.l - 8}" y="${yy}" dy="4" text-anchor="end" font-size="12" fill="rgba(255,255,255,.8)">${esc((v > 0 ? '+' : '') + Math.round(v * 100) / 100)}</text>`;
+    }
+    const idx = W < 520 ? [0, n - 1] : [0, Math.floor((n - 1) / 2), n - 1];
+    [...new Set(idx)].forEach(i => { g += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" font-size="12" fill="rgba(255,255,255,.8)">${esc(fmtDay(byDay[i].date))}</text>`; });
+    const path = byDay.map((d, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(d.cum).toFixed(1)).join(' ');
+    g += `<path d="${path}" fill="none" stroke="#f2c230" stroke-width="2.5"/>`;
+    g += byDay.map((d, i) => `<circle data-i="${i}" cx="${x(i).toFixed(1)}" cy="${y(d.cum).toFixed(1)}" r="${n > 40 ? 3 : 5}" fill="#f2c230"/><circle data-i="${i}" cx="${x(i).toFixed(1)}" cy="${y(d.cum).toFixed(1)}" r="14" fill="transparent"/>`).join('');
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg><div class="tip" id="tip" hidden></div>`;
+  }
+  fig.addEventListener('pointerover', e => {
+    const tip = $('tip'); if (!tip) return;
+    const i = e.target && e.target.dataset ? e.target.dataset.i : undefined;
+    if (i === undefined) { tip.hidden = true; return; }
+    const d = byDay[+i];
+    tip.textContent = `${fmtDay(d.date)}: ${signed(d.pl)} pts, ${d.won} won of ${d.n} · total ${signed(d.cum)}`;
+    tip.hidden = false;
+    const cx = +e.target.getAttribute('cx'), cy = +e.target.getAttribute('cy');
+    tip.style.left = Math.max(4, Math.min(cx - tip.offsetWidth / 2, fig.clientWidth - tip.offsetWidth - 4)) + 'px';
+    tip.style.top = Math.max(4, cy - 40) + 'px';
+  });
+  fig.addEventListener('pointerleave', () => { const tip = $('tip'); if (tip) tip.hidden = true; });
+  const ro = new ResizeObserver(() => draw());
+  ro.observe(fig);
+
+  function renderTotals() {
+    const settled = picks.filter(p => SETTLED.includes(p.result));
+    const won = settled.filter(p => p.result === 'Won').length;
+    const placed = settled.filter(p => p.result === 'Placed').length;
+    const pl = Math.round(settled.reduce((a, p) => a + (Number(p.pl) || 0), 0) * 100) / 100;
+    const staked = settled.reduce((a, p) => a + (Number(p.stake) || 1), 0);
+    $('t-settled').textContent = settled.length;
+    $('t-win').textContent = won;
+    $('t-placed').textContent = placed;
+    $('t-strike').textContent = settled.length ? Math.round(won / settled.length * 1000) / 10 + '%' : '–';
+    $('t-pl').textContent = settled.length ? signed(pl) : '–';
+    $('t-roi').textContent = staked && settled.length ? (pl > 0 ? '+' : '') + Math.round(pl / staked * 1000) / 10 + '%' : '–';
+    $('lead').textContent = settled.length
+      ? `${settled.length} picks settled: ${won} winners (${Math.round(won / settled.length * 1000) / 10}% strike rate) and ${signed(pl)} points at 1 point a pick.`
+      : `${picks.length} picks so far, none settled yet. Results go up each night after racing.`;
+    const groups = {};
+    settled.forEach(p => { (groups[p.date] = groups[p.date] || []).push(p); });
+    let run = 0;
+    byDay = Object.keys(groups).sort().map(date => {
+      const v = groups[date], dpl = Math.round(v.reduce((a, p) => a + (Number(p.pl) || 0), 0) * 100) / 100;
+      run = Math.round((run + dpl) * 100) / 100;
+      return {date, n: v.length, won: v.filter(p => p.result === 'Won').length, pl: dpl, cum: run};
+    });
+    draw();
+  }
+
+  function renderDay() {
+    const all = current === 'all';
+    const list = picks.filter(p => all || p.date === current).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.time).localeCompare(String(b.time)));
+    $('dayhead').textContent = all ? 'All picks' : 'Picks for ' + fmtDay(current);
+    if (all) { $('daynote').textContent = 'Every pick so far, newest day first.'; }
+    else {
+      const rec = days.find(d => d.date === current) || {};
+      const at = list.map(p => p.price_at).filter(Boolean)[0];
+      const settled = list.filter(p => SETTLED.includes(p.result));
+      const done = list.length && list.every(p => has(p.result) && p.result !== 'Pending');
+      const dpl = settled.reduce((a, p) => a + (Number(p.pl) || 0), 0);
+      $('daynote').textContent = [
+        list.length + (list.length === 1 ? ' pick.' : ' picks.'),
+        settled.length ? `Day so far: ${signed(dpl)} points from ${settled.length} settled.` : '',
+        done ? 'All settled.' : (at ? `Prices as of ${at}; check bet365 before backing.` : ''),
+        rec.day_note || ''
+      ].filter(Boolean).join(' ');
+    }
+    if (!list.length) { $('rows').innerHTML = '<tr><td colspan="10" class="empty">No picks for this day.</td></tr>'; return; }
+    $('rows').innerHTML = list.map(p => {
+      const r = has(p.result) ? p.result : 'Pending';
+      const cls = r === 'Won' ? 'won' : r === 'Placed' ? 'placed' : r === 'Lost' ? 'lost' : r === 'Pending' ? '' : 'other';
+      const res = [r, p.finish, has(p.sp) ? 'SP ' + p.sp : ''].filter(has).map(esc).join(' · ');
+      const chance = has(p.est) ? `${esc(p.est)}% v ${esc(p.implied)}%` : (has(p.implied) ? `${esc(p.implied)}% implied` : '');
+      const plv = has(p.pl) ? `<span class="${Number(p.pl) > 0 ? 'won' : Number(p.pl) < 0 ? 'lost' : ''}">${esc(signed(p.pl))}</span>` : '';
+      return `<tr>
+        <td class="t" data-l="Time">${esc(p.time)}${all ? `<div class="small nowrap">${esc(fmtDay(p.date))}</div>` : ''}</td>
+        <td data-l="Course">${esc(p.course)}<div class="small">${esc(p.race)}</div></td>
+        <td data-l="Horse"><div class="horse">${esc(p.horse)}</div><div class="small">${esc(p.reason)}</div>${has(p.note) ? `<div class="mnote">${esc(p.note)}</div>` : ''}</td>
+        <td data-l="Bet">${esc(p.bet)}</td>
+        <td class="n" data-l="Price">${esc(p.price)}</td>
+        <td class="n" data-l="Don't take below">${has(p.min_price) ? esc(p.min_price) : '–'}</td>
+        <td class="n" data-l="Chance v price">${chance}</td>
+        <td class="nowrap" data-l="Confidence">${esc(p.confidence)}</td>
+        <td class="${cls}" data-l="Result">${res}</td>
+        <td class="n" data-l="P/L">${plv}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderSelect() {
+    const dates = [...new Set(picks.map(p => p.date))].sort().reverse();
+    if (!current || (current !== 'all' && !dates.includes(current))) current = dates[0] || 'all';
+    sel.innerHTML = dates.map(d => `<option value="${esc(d)}">${esc(fmtDay(d))}</option>`).join('') + '<option value="all">All days</option>';
+    sel.value = current;
+  }
+  sel.addEventListener('change', () => { current = sel.value; renderDay(); });
+
+  async function load() {
+    try {
+      const idx = await fetch('days/index.json', {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('index'); return r.json(); });
+      const dates = Array.isArray(idx.dates) ? idx.dates.slice().sort() : [];
+      days = (await Promise.all(dates.map(d => fetch('days/' + encodeURIComponent(d) + '.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
+      picks = days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => Object.assign({}, p, {date: d.date})));
+      const s = idx.status || {};
+      if (s.at) {
+        let when = String(s.at);
+        try { when = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}).format(new Date(s.at)); } catch (e) {}
+        $('updated').textContent = 'Last updated ' + when + (s.label ? ' (' + s.label + ')' : '') + (s.summary ? ': ' + s.summary : '');
+      }
+      renderTotals(); renderSelect(); renderDay();
+    } catch (e) {
+      $('lead').textContent = 'The picks couldn’t load. Try refreshing the page.';
+      $('rows').innerHTML = '<tr><td colspan="10" class="empty">The picks couldn’t load.</td></tr>';
+    }
+  }
+  load();
+}
+</script>
+</body>
+</html>
