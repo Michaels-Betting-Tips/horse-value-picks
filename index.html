@@ -222,11 +222,45 @@ details p{margin:8px 0 0}
   }
   sel.addEventListener('change', () => { current = sel.value; renderDay(); });
 
+  // Live data: read straight from the "Horse Value Picks – data" Google Sheet (tab Days).
+  // Falls back to the days/*.json copies in this repo if the sheet can't be read.
+  const SHEET_ID = '15ES4FyrxTFiwxXm6DhDrgb75Yy8-HiEgNFsUOOniOsQ';
+  async function loadFromSheet() {
+    const url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&headers=1&sheet=Days&_=' + Date.now();
+    const txt = await fetch(url, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('sheet'); return r.text(); });
+    const json = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    if (json.status !== 'ok') throw new Error('sheet');
+    const val = c => {
+      if (!c || c.v == null) return '';
+      const m = typeof c.v === 'string' && c.v.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)$/);
+      if (m) { const n = m.slice(1).map(x => +(x || 0)); return new Date(Date.UTC(n[0], n[1], n[2], n[3], n[4], n[5])).toISOString().slice(0, 19) + 'Z'; }
+      return String(c.v);
+    };
+    const rows = (json.table.rows || []).map(r => (r.c || []).map(val));
+    const out = [];
+    let latest = null;
+    for (const r of rows) {
+      const date = (r[0] || '').trim(), at = (r[1] || '').trim(), rec = r[5] || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !at || !rec) continue;
+      let d; try { d = JSON.parse(rec); } catch (e) { continue; }
+      if (!d || !Array.isArray(d.picks)) continue;
+      d.date = date; out.push(d);
+      if (!latest || at > latest.at) latest = {at: at, label: r[3] || '', summary: r[4] || ''};
+    }
+    if (!out.length) throw new Error('empty');
+    out.sort((a, b) => a.date < b.date ? -1 : 1);
+    return {idx: {dates: out.map(d => d.date), status: latest || {}}, days: out};
+  }
+
   async function load() {
     try {
-      const idx = await fetch('days/index.json', {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('index'); return r.json(); });
-      const dates = Array.isArray(idx.dates) ? idx.dates.slice().sort() : [];
-      days = (await Promise.all(dates.map(d => fetch('days/' + encodeURIComponent(d) + '.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
+      let idx = null;
+      try { const live = await loadFromSheet(); idx = live.idx; days = live.days; } catch (e) { idx = null; }
+      if (!idx) {
+        idx = await fetch('days/index.json', {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('index'); return r.json(); });
+        const dates = Array.isArray(idx.dates) ? idx.dates.slice().sort() : [];
+        days = (await Promise.all(dates.map(d => fetch('days/' + encodeURIComponent(d) + '.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
+      }
       picks = days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => Object.assign({}, p, {date: d.date})));
       const s = idx.status || {};
       if (s.at) {
