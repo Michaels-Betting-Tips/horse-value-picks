@@ -64,6 +64,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:
 details p{margin:8px 0 0}
 @media(max-width:780px){.top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px;font-family:Barlow,sans-serif;font-weight:400}.stack td:empty{display:none}}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--rule);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -100,6 +101,7 @@ details p{margin:8px 0 0}
     <p>Don't take below: the shortest price at which it is still value. Prices are the best available when the pick was made, not always bet365's, so check before backing.</p>
     <p>Profit/loss stakes 1 point per pick at the price shown. Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners and void races don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
     <p>TOP 5: the five strongest picks of the day (best confidence and biggest edge), for anyone not backing every pick. Their record is shown separately at the top. Marked from 27 Nov 2026.</p>
+    <p>An each-way pick that finishes 2nd, 3rd or 4th counts as placed only if the race pays that many places: 2 places with 5–7 runners, 3 with 8 or more, and 4 in handicaps of 16 or more (or where the bet says 4 places). A win bet that doesn't win is a loss. Picks marked Edited have been corrected by hand.</p>
     <p>Confidence is Medium, Low–Medium or Low. Most picks lose; the aim is that the winners pay for the losers over time. 18+ only. Bet only what you can afford to lose (BeGambleAware.org).</p>
   </details>
 </div></main>
@@ -109,10 +111,74 @@ details p{margin:8px 0 0}
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const has = v => v !== null && v !== undefined && v !== '';
   const SETTLED = ['Won', 'Placed', 'Lost'];
+  const isEW = b => /each-way/i.test(String(b || ''));
+  const POS = /^(2nd|3rd|4th)\b/;
+  // Place terms from the race description: runners and whether it is a handicap.
+  function terms(p) {
+    const m = String(p.race || '').match(/(\d+)\s+runners/) || String(p.finish || '').match(/of\s+(\d+)/);
+    const n = m ? +m[1] : null, hcap = /handicap|nursery/i.test(String(p.race || ''));
+    let places, f;
+    if (n === null) { places = 3; f = 0.2; }
+    else if (n < 5) { places = 1; f = 0; }
+    else if (n <= 7) { places = 2; f = 0.25; }
+    else if (!hcap || n <= 11) { places = 3; f = 0.2; }
+    else if (n <= 15) { places = 3; f = 0.25; }
+    else { places = 4; f = 0.25; }
+    if (/4 places/i.test(String(p.bet || '')) && f > 0) places = 4;
+    return {n, places, f};
+  }
+  // The finishing position a pick is shown with in the Result list.
+  function posOf(p) {
+    if (has(p.pos)) return p.pos;
+    const r = p.result, fm = String(p.finish || '').match(POS);
+    if (r === 'Won') return 'Won';
+    if (fm && (r === 'Placed' || r === 'Lost')) return fm[1];
+    if (r === 'Placed') return '3rd';
+    if (r === 'Lost') return 'Lost';
+    if (r === 'Non-runner') return 'Non-runner';
+    return has(r) ? r : 'Pending';
+  }
+  // Settle one pick at 1 point from its bet and position.
+  function settle(p) {
+    const pos = posOf(p), t = terms(p), W = (Number(p.price_dec) || 0) - 1, ew = isEW(p.bet);
+    const ofN = t.n ? ' of ' + t.n : '';
+    delete p.pl;
+    if (pos === 'Won') {
+      p.result = 'Won';
+      p.pl = ew ? 0.5 * W + 0.5 * W * t.f : W;
+      if (!/^1st/.test(String(p.finish || ''))) p.finish = '1st' + ofN;
+    } else if (POS.test(pos)) {
+      const k = +pos[0], placed = ew && t.f > 0 && k <= t.places;
+      p.result = placed ? 'Placed' : 'Lost';
+      p.pl = placed ? 0.5 * W * t.f - 0.5 : -1;
+      if (!String(p.finish || '').startsWith(pos)) p.finish = pos + ofN;
+    } else if (pos === 'Lost') {
+      p.result = 'Lost'; p.pl = -1;
+      if (/^(1st|2nd|3rd|4th)/.test(String(p.finish || ''))) p.finish = 'Unplaced' + ofN;
+    } else if (pos === 'Non-runner') {
+      p.result = 'Non-runner'; delete p.finish; delete p.sp;
+    } else {
+      p.result = 'Pending'; delete p.finish; delete p.sp;
+    }
+    if (has(p.pl)) p.pl = Math.round(p.pl * 100) / 100;
+  }
+  // Michael's corrections from the sheet's Edits tab: Bet (Win / Each-way) and Result (Won, 2nd, 3rd, 4th, Lost, Non-runner, Pending).
+  function applyEdits(list, edits) {
+    return list.map(p => {
+      const key = p.date + '|' + String(p.horse || '').trim().toLowerCase(), e = edits[key];
+      if (!e) return p;
+      const q = Object.assign({}, p);
+      if (e.bet === 'Win' || e.bet === 'Each-way') q.bet = e.bet === 'Win' ? 'Win' : (isEW(p.bet) ? p.bet : 'Each-way');
+      q.pos = ['Won', '2nd', '3rd', '4th', 'Lost', 'Non-runner', 'Pending'].includes(e.result) ? e.result : posOf(p);
+      settle(q);
+      q.edited = true;
+      return q;
+    });
+  }
   const fmtDay = s => { const d = new Date(String(s) + 'T12:00:00Z'); return isNaN(d) ? String(s) : d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'}); };
   const signed = v => (Number(v) > 0 ? '+' : '') + Number(v).toFixed(2);
   const fig = $('fig'), sel = $('day');
-  let picks = [], days = [], byDay = [], current = null;
+  let picks = [], days = [], byDay = [], current = null, edits = {};
 
   const nice = s => { const p = 10 ** Math.floor(Math.log10(s)), f = s / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
 
@@ -222,7 +288,7 @@ details p{margin:8px 0 0}
         <td class="n" data-l="Don't take below">${has(p.min_price) ? esc(p.min_price) : '–'}</td>
         <td class="n" data-l="Chance v price">${chance}</td>
         <td class="nowrap" data-l="Confidence">${esc(p.confidence)}</td>
-        <td class="${cls}" data-l="Result">${res}</td>
+        <td class="${cls}" data-l="Result">${res}${p.edited ? '<span class="tag" title="Corrected by hand">Edited</span>' : ''}</td>
         <td class="n" data-l="P/L">${plv}</td>
       </tr>`;
     }).join('');
@@ -253,6 +319,7 @@ details p{margin:8px 0 0}
     };
     const rows = (json.table.rows || []).map(r => (r.c || []).map(val));
     const out = [];
+    edits = {};
     let latest = null;
     for (const r of rows) {
       const date = (r[0] || '').trim(), at = (r[1] || '').trim(), rec = r[5] || '';
@@ -263,6 +330,19 @@ details p{margin:8px 0 0}
       if (!latest || at > latest.at) latest = {at: at, label: r[3] || '', summary: r[4] || ''};
     }
     if (!out.length) throw new Error('empty');
+    try {
+      const et = await fetch('https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&headers=1&sheet=Edits&_=' + Date.now(), {cache: 'no-store'}).then(r => r.text());
+      const ej = JSON.parse(et.slice(et.indexOf('{'), et.lastIndexOf('}') + 1));
+      if (ej.status === 'ok') {
+        const cols = (ej.table.cols || []).map(c => String(c.label || '').trim().toLowerCase());
+        const ci = n => cols.indexOf(n);
+        (ej.table.rows || []).forEach(r => {
+          const c = (r.c || []).map(val), date = (c[ci('date')] || '').trim(), horse = (c[ci('horse')] || '').trim().toLowerCase();
+          const bet = (c[ci('bet')] || '').trim(), result = (c[ci('result')] || '').trim();
+          if (/^\d{4}-\d{2}-\d{2}$/.test(date) && horse && (bet || result)) edits[date + '|' + horse] = {bet, result};
+        });
+      }
+    } catch (e) { /* no edits: show the picks as recorded */ }
     out.sort((a, b) => a.date < b.date ? -1 : 1);
     return {idx: {dates: out.map(d => d.date), status: latest || {}}, days: out};
   }
@@ -276,7 +356,7 @@ details p{margin:8px 0 0}
         const dates = Array.isArray(idx.dates) ? idx.dates.slice().sort() : [];
         days = (await Promise.all(dates.map(d => fetch('days/' + encodeURIComponent(d) + '.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
       }
-      picks = days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => Object.assign({}, p, {date: d.date})));
+      picks = applyEdits(days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => Object.assign({}, p, {date: d.date}))), edits);
       const s = idx.status || {};
       if (s.at) {
         let when = String(s.at);
