@@ -53,6 +53,11 @@ td.t{font-size:22px;line-height:1.1;white-space:nowrap}
 .mnote{font-size:14px;margin-top:4px;color:var(--place)}
 .won{color:var(--win);font-weight:600}.placed{color:var(--place);font-weight:600}.lost{color:var(--lose)}.other{color:var(--muted)}
 .nowrap{white-space:nowrap}
+.badge{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:4px;background:var(--gold);color:#111;font:700 12px/1.5 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.04em;vertical-align:2px}
+tr.top5 td{background:light-dark(#fffbea,#1c1a0e)}
+.toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+.toggle input{width:20px;height:20px;accent-color:var(--green)}
+.controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
 .empty{color:var(--muted)}
 details{max-width:80ch;color:var(--muted);margin-top:28px;border-top:1px solid var(--rule);padding-top:8px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -65,7 +70,8 @@ details p{margin:8px 0 0}
 <header class="mast band"><div class="wrap">
   <h1>Horse Value Picks</h1>
   <p class="lead" id="lead">Loading the picks…</p>
-  <p class="sub">Horses whose form ratings give them a better chance than their price. New picks each evening for the next day, rechecked each morning, results added each night.</p>
+  <p class="sub">Horses whose form ratings give them a better chance than their price. New picks each evening for the next day; results added the following evening. The day's five strongest picks are marked TOP 5.</p>
+  <p class="sub" id="top5line"></p>
   <p class="sub" id="updated"></p>
   <div class="top">
     <div class="tiles">
@@ -83,7 +89,7 @@ details p{margin:8px 0 0}
   </div>
 </div></header>
 <main class="band"><div class="wrap">
-  <div class="bar"><h2 id="dayhead">Picks</h2><select id="day" aria-label="Race day"></select></div>
+  <div class="bar"><h2 id="dayhead">Picks</h2><div class="controls"><label class="toggle"><input type="checkbox" id="only5"> Top 5 only</label><select id="day" aria-label="Race day"></select></div></div>
   <p class="note" id="daynote"></p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Time</th><th>Course</th><th>Horse and why</th><th>Bet</th><th class="n">Price</th><th class="n">Don't take below</th><th class="n">Chance v price</th><th>Confidence</th><th>Result</th><th class="n">P/L</th></tr></thead>
@@ -92,7 +98,8 @@ details p{margin:8px 0 0}
   <details id="how"><summary>How the picks work</summary>
     <p>Each pick is a horse whose form ratings (Racing Post RPR and Topspeed, or At The Races' rating) rank it higher than its price suggests. Chance v price compares a rough estimate of its chance of winning with the chance its price implies.</p>
     <p>Don't take below: the shortest price at which it is still value. Prices are the best available when the pick was made, not always bet365's, so check before backing.</p>
-    <p>Profit/loss stakes 1 point per pick at the price shown. Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners, void races and picks withdrawn in the morning recheck don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
+    <p>Profit/loss stakes 1 point per pick at the price shown. Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners and void races don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
+    <p>TOP 5: the five strongest picks of the day (best confidence and biggest edge), for anyone not backing every pick. Their record is shown separately at the top. Marked from 27 Nov 2026.</p>
     <p>Confidence is Medium, Low–Medium or Low. Most picks lose; the aim is that the winners pay for the losers over time. 18+ only. Bet only what you can afford to lose (BeGambleAware.org).</p>
   </details>
 </div></main>
@@ -163,6 +170,11 @@ details p{margin:8px 0 0}
     $('lead').textContent = settled.length
       ? `${settled.length} picks settled: ${won} winners (${Math.round(won / settled.length * 1000) / 10}% strike rate) and ${signed(pl)} points at 1 point a pick.`
       : `${picks.length} picks so far, none settled yet. Results go up each night after racing.`;
+    const t5 = settled.filter(p => p.top5 === true);
+    if (picks.some(p => p.top5 === true)) {
+      const t5w = t5.filter(p => p.result === 'Won').length, t5pl = Math.round(t5.reduce((a, p) => a + (Number(p.pl) || 0), 0) * 100) / 100;
+      $('top5line').textContent = t5.length ? `Top 5 picks: ${t5.length} settled, ${t5w} winners, ${signed(t5pl)} points.` : 'Top 5 picks: none settled yet.';
+    }
     const groups = {};
     settled.forEach(p => { (groups[p.date] = groups[p.date] || []).push(p); });
     let run = 0;
@@ -176,7 +188,8 @@ details p{margin:8px 0 0}
 
   function renderDay() {
     const all = current === 'all';
-    const list = picks.filter(p => all || p.date === current).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.time).localeCompare(String(b.time)));
+    const only5 = $('only5').checked;
+    const list = picks.filter(p => (all || p.date === current) && (!only5 || p.top5 === true)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.time).localeCompare(String(b.time)));
     $('dayhead').textContent = all ? 'All picks' : 'Picks for ' + fmtDay(current);
     if (all) { $('daynote').textContent = 'Every pick so far, newest day first.'; }
     else {
@@ -188,21 +201,22 @@ details p{margin:8px 0 0}
       $('daynote').textContent = [
         list.length + (list.length === 1 ? ' pick.' : ' picks.'),
         settled.length ? `Day so far: ${signed(dpl)} points from ${settled.length} settled.` : '',
+        (() => { const t = settled.filter(p => p.top5 === true); return t.length && !only5 ? `Top 5: ${signed(t.reduce((a, p) => a + (Number(p.pl) || 0), 0))} points.` : ''; })(),
         done ? 'All settled.' : (at ? `Prices as of ${at}; check bet365 before backing.` : ''),
         rec.day_note || ''
       ].filter(Boolean).join(' ');
     }
-    if (!list.length) { $('rows').innerHTML = '<tr><td colspan="10" class="empty">No picks for this day.</td></tr>'; return; }
+    if (!list.length) { $('rows').innerHTML = `<tr><td colspan="10" class="empty">${only5 ? 'No Top 5 picks for this day.' : 'No picks for this day.'}</td></tr>`; return; }
     $('rows').innerHTML = list.map(p => {
       const r = has(p.result) ? p.result : 'Pending';
       const cls = r === 'Won' ? 'won' : r === 'Placed' ? 'placed' : r === 'Lost' ? 'lost' : r === 'Pending' ? '' : 'other';
       const res = [r, p.finish, has(p.sp) ? 'SP ' + p.sp : ''].filter(has).map(esc).join(' · ');
       const chance = has(p.est) ? `${esc(p.est)}% v ${esc(p.implied)}%` : (has(p.implied) ? `${esc(p.implied)}% implied` : '');
       const plv = has(p.pl) ? `<span class="${Number(p.pl) > 0 ? 'won' : Number(p.pl) < 0 ? 'lost' : ''}">${esc(signed(p.pl))}</span>` : '';
-      return `<tr>
+      return `<tr${p.top5 === true ? ' class="top5"' : ''}>
         <td class="t" data-l="Time">${esc(p.time)}${all ? `<div class="small nowrap">${esc(fmtDay(p.date))}</div>` : ''}</td>
         <td data-l="Course">${esc(p.course)}<div class="small">${esc(p.race)}</div></td>
-        <td data-l="Horse"><div class="horse">${esc(p.horse)}</div><div class="small">${esc(p.reason)}</div>${has(p.note) ? `<div class="mnote">${esc(p.note)}</div>` : ''}</td>
+        <td data-l="Horse"><div class="horse">${esc(p.horse)}${p.top5 === true ? '<span class="badge">TOP 5</span>' : ''}</div><div class="small">${esc(p.reason)}</div>${has(p.note) ? `<div class="mnote">${esc(p.note)}</div>` : ''}</td>
         <td data-l="Bet">${esc(p.bet)}</td>
         <td class="n" data-l="Price">${esc(p.price)}</td>
         <td class="n" data-l="Don't take below">${has(p.min_price) ? esc(p.min_price) : '–'}</td>
@@ -221,6 +235,7 @@ details p{margin:8px 0 0}
     sel.value = current;
   }
   sel.addEventListener('change', () => { current = sel.value; renderDay(); });
+  $('only5').addEventListener('change', () => renderDay());
 
   // Live data: read straight from the "Horse Value Picks – data" Google Sheet (tab Days).
   // Falls back to the days/*.json copies in this repo if the sheet can't be read.
