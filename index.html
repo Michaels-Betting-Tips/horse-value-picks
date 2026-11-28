@@ -99,7 +99,7 @@ details p{margin:8px 0 0}
   <details id="how"><summary>How the picks work</summary>
     <p>Each pick is a horse whose form ratings (Racing Post RPR and Topspeed, or At The Races' rating) rank it higher than its price suggests. Chance v price compares a rough estimate of its chance of winning with the chance its price implies.</p>
     <p>Don't take below: the shortest price at which it is still value. Prices are the best available when the pick was made, not always bet365's, so check before backing.</p>
-    <p>Profit/loss stakes 1 point per pick at the price shown. Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners and void races don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
+    <p>Profit/loss stakes 1 point per pick at the price shown. Every pick at 5/1 or bigger is each-way (except in races of under 5 runners). Each-way picks are half a point to win and half a point to place at the race's place terms; Placed means it placed but didn't win. Non-runners and void races don't count. A pick whose price shortens below its lowest price stays on the record at the price given, marked as no longer worth backing.</p>
     <p>TOP 5: the five strongest picks of the day (best confidence and biggest edge), for anyone not backing every pick. Their record is shown separately at the top. Marked from 27 Nov 2026.</p>
     <p>An each-way pick that finishes 2nd, 3rd or 4th counts as placed only if the race pays that many places: 2 places with 5–7 runners, 3 with 8 or more, and 4 in handicaps of 16 or more (or where the bet says 4 places). A win bet that doesn't win is a loss. Picks marked Edited have been corrected by hand.</p>
     <p>Confidence is Medium, Low–Medium or Low. Most picks lose; the aim is that the winners pay for the losers over time. 18+ only. Bet only what you can afford to lose (BeGambleAware.org).</p>
@@ -161,6 +161,15 @@ details p{margin:8px 0 0}
       p.result = 'Pending'; delete p.finish; delete p.sp;
     }
     if (has(p.pl)) p.pl = Math.round(p.pl * 100) / 100;
+  }
+  // Michael's rule (28 Nov 2026): every pick at 5/1 or bigger is each-way (not in races of under 5 runners, which have no place terms).
+  function ewRule(p) {
+    if (isEW(p.bet) || !(Number(p.price_dec) >= 6)) return p;
+    const t = terms(p);
+    if (t.n !== null && t.n < 5) return p;
+    const q = Object.assign({}, p, {bet: 'Each-way'});
+    settle(q);
+    return q;
   }
   // Michael's corrections from the sheet's Edits tab: Bet (Win / Each-way) and Result (Won, 2nd, 3rd, 4th, Lost, Non-runner, Pending).
   function applyEdits(list, edits) {
@@ -356,7 +365,7 @@ details p{margin:8px 0 0}
         const dates = Array.isArray(idx.dates) ? idx.dates.slice().sort() : [];
         days = (await Promise.all(dates.map(d => fetch('days/' + encodeURIComponent(d) + '.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
       }
-      picks = applyEdits(days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => Object.assign({}, p, {date: d.date}))), edits);
+      picks = applyEdits(days.flatMap(d => (Array.isArray(d.picks) ? d.picks : []).map(p => ewRule(Object.assign({}, p, {date: d.date})))), edits);
       const s = idx.status || {};
       if (s.at) {
         let when = String(s.at);
