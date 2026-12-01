@@ -64,6 +64,14 @@ summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:
 details p{margin:8px 0 0}
 @media(max-width:780px){.top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px;font-family:Barlow,sans-serif;font-weight:400}.stack td:empty{display:none}}
+.sum{border-bottom:1px solid var(--rule)}
+.stiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:14px 0 18px}
+.stile{background:var(--bg);padding:12px 14px}
+.stile .num{font-size:clamp(26px,3vw,34px);line-height:1;white-space:nowrap}
+.stile .lab{font-size:13px;color:var(--muted);margin-top:4px}
+.sgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.sgrid h3{font:700 20px/1.2 "Barlow Condensed",Barlow,sans-serif;margin:0 0 6px}
+@media(max-width:900px){.stiles{grid-template-columns:repeat(2,minmax(0,1fr))}.sgrid{grid-template-columns:minmax(0,1fr)}}
 .tag{display:inline-block;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--rule);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:middle}
 </style>
 </head>
@@ -89,6 +97,30 @@ details p{margin:8px 0 0}
     </div>
   </div>
 </div></header>
+<section class="band sum" aria-labelledby="sumhead"><div class="wrap">
+  <div class="bar"><h2 id="sumhead">Summary</h2><div class="controls"><select id="period" aria-label="Summary period"></select></div></div>
+  <p class="note" id="sumnote"></p>
+  <div class="stiles">
+    <div class="stile"><div class="num" id="s-picks">–</div><div class="lab">Picks (settled)</div></div>
+    <div class="stile"><div class="num" id="s-won">–</div><div class="lab">Winners</div></div>
+    <div class="stile"><div class="num" id="s-placed">–</div><div class="lab">Placed (each-way)</div></div>
+    <div class="stile"><div class="num" id="s-strike">–</div><div class="lab">Strike rate</div></div>
+    <div class="stile"><div class="num" id="s-pl">–</div><div class="lab">Profit/loss (points)</div></div>
+    <div class="stile"><div class="num" id="s-roi">–</div><div class="lab">Return on stakes</div></div>
+    <div class="stile"><div class="num" id="s-t5">–</div><div class="lab">Top 5 profit/loss</div></div>
+    <div class="stile"><div class="num" id="s-clv">–</div><div class="lab">Average CLV (price v SP)</div></div>
+    <div class="stile"><div class="num" id="s-beat">–</div><div class="lab">Beat the SP</div></div>
+    <div class="stile"><div class="num" id="s-best">–</div><div class="lab" id="s-bestlab">Best result</div></div>
+  </div>
+  <div class="sgrid">
+    <div><h3>Day by day</h3><div class="scroll"><table>
+      <thead><tr><th>Day</th><th class="n">Picks</th><th class="n">Won</th><th class="n">Placed</th><th class="n">P/L</th><th class="n">Top 5</th></tr></thead>
+      <tbody id="sumdays"></tbody></table></div></div>
+    <div><h3>Winners and placed</h3><div class="scroll"><table>
+      <thead><tr><th>Horse</th><th>Result</th><th class="n">P/L</th></tr></thead>
+      <tbody id="sumhits"></tbody></table></div></div>
+  </div>
+</div></section>
 <main class="band"><div class="wrap">
   <div class="bar"><h2 id="dayhead">Picks</h2><div class="controls"><label class="toggle"><input type="checkbox" id="only5"> Top 5 only</label><select id="day" aria-label="Race day"></select></div></div>
   <p class="note" id="daynote"></p>
@@ -312,6 +344,65 @@ details p{margin:8px 0 0}
   sel.addEventListener('change', () => { current = sel.value; renderDay(); });
   $('only5').addEventListener('change', () => renderDay());
 
+  // ---- Summary for a chosen period ----
+  const ukToday = () => { try { return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/London'}).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } };
+  const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const fracDec = s => { const m = String(s || '').match(/(\d+)\s*\/\s*(\d+)/); if (m) return +m[1] / +m[2] + 1; return /^ev/i.test(String(s || '').trim()) ? 2 : null; };
+  const per = $('period');
+  let period = 'yesterday';
+  function periodRange(v) {
+    const t = ukToday();
+    if (v === 'yesterday') return [addDays(t, -1), addDays(t, -1), 'Yesterday (' + fmtDay(addDays(t, -1)) + ')'];
+    if (v === '7') return [addDays(t, -6), t, 'Last 7 days'];
+    if (v === '30') return [addDays(t, -29), t, 'Last 30 days'];
+    if (v === 'all') return ['0000-00-00', '9999-99-99', 'All time'];
+    return [v, v, fmtDay(v)];
+  }
+  function renderPeriodSelect() {
+    const dates = [...new Set(picks.map(p => p.date))].sort().reverse();
+    per.innerHTML = '<option value="yesterday">Yesterday</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option>'
+      + '<optgroup label="Single day">' + dates.map(d => `<option value="${esc(d)}">${esc(fmtDay(d))}</option>`).join('') + '</optgroup>';
+    per.value = period;
+  }
+  function renderSummary() {
+    const [a, b, label] = periodRange(period);
+    const inR = picks.filter(p => p.date >= a && p.date <= b);
+    const st = inR.filter(p => SETTLED.includes(p.result));
+    const sum = l => Math.round(l.reduce((x, p) => x + (Number(p.pl) || 0), 0) * 100) / 100;
+    const won = st.filter(p => p.result === 'Won'), placed = st.filter(p => p.result === 'Placed');
+    const pl = sum(st), staked = st.reduce((x, p) => x + (Number(p.stake) || 1), 0);
+    const t5 = st.filter(p => p.top5 === true);
+    const clv = st.map(p => { const sp = fracDec(p.sp); return sp && Number(p.price_dec) ? Number(p.price_dec) / sp - 1 : null; }).filter(v => v !== null);
+    const pending = inR.filter(p => !has(p.result) || p.result === 'Pending').length;
+    const pct = v => (v > 0 ? '+' : '') + Math.round(v * 1000) / 10 + '%';
+    $('s-picks').textContent = st.length;
+    $('s-won').textContent = won.length;
+    $('s-placed').textContent = placed.length;
+    $('s-strike').textContent = st.length ? Math.round(won.length / st.length * 1000) / 10 + '%' : '–';
+    $('s-pl').textContent = st.length ? signed(pl) : '–';
+    $('s-roi').textContent = staked ? pct(pl / staked) : '–';
+    $('s-t5').textContent = t5.length ? signed(sum(t5)) : '–';
+    $('s-clv').textContent = clv.length ? pct(clv.reduce((x, v) => x + v, 0) / clv.length) : '–';
+    $('s-beat').textContent = clv.length ? `${clv.filter(v => v > 0).length} of ${clv.length}` : '–';
+    const best = st.slice().sort((x, y) => (Number(y.pl) || 0) - (Number(x.pl) || 0))[0];
+    $('s-best').textContent = best && Number(best.pl) > 0 ? signed(best.pl) : '–';
+    $('s-bestlab').textContent = best && Number(best.pl) > 0 ? 'Best result: ' + best.horse : 'Best result';
+    ['s-pl', 's-t5', 's-roi', 's-clv'].forEach(id => { const el = $(id), v = parseFloat(el.textContent); el.className = 'num' + (v > 0 ? ' won' : v < 0 ? ' lost' : ''); });
+    $('sumnote').textContent = !inR.length ? `${label}: no picks.` :
+      `${label}: ${inR.length} picks, ${st.length} settled` + (pending ? `, ${pending} still to run` : '') + (inR.length - st.length - pending > 0 ? `, ${inR.length - st.length - pending} void or non-runners` : '') + '. 1 point per pick; CLV compares the price given with the starting price.';
+    const g = {};
+    inR.forEach(p => (g[p.date] = g[p.date] || []).push(p));
+    const ds = Object.keys(g).sort().reverse();
+    $('sumdays').innerHTML = ds.length ? ds.map(d => {
+      const l = g[d], s2 = l.filter(p => SETTLED.includes(p.result)), dp = sum(s2), t = s2.filter(p => p.top5 === true), tp = sum(t);
+      const c = v => v > 0 ? 'won' : v < 0 ? 'lost' : '';
+      return `<tr><td class="nowrap">${esc(fmtDay(d))}</td><td class="n">${l.length}</td><td class="n">${s2.filter(p => p.result === 'Won').length}</td><td class="n">${s2.filter(p => p.result === 'Placed').length}</td><td class="n ${c(dp)}">${s2.length ? esc(signed(dp)) : 'Pending'}</td><td class="n ${c(tp)}">${t.length ? esc(signed(tp)) : '–'}</td></tr>`;
+    }).join('') : '<tr><td colspan="6" class="empty">No picks in this period.</td></tr>';
+    const hits = won.concat(placed).sort((x, y) => (Number(y.pl) || 0) - (Number(x.pl) || 0));
+    $('sumhits').innerHTML = hits.length ? hits.map(p => `<tr><td><div class="horse">${esc(p.horse)}${p.top5 === true ? '<span class="badge">TOP 5</span>' : ''}</div><div class="small">${esc(fmtDay(p.date))} · ${esc(p.time)} ${esc(p.course)} · ${esc(p.bet)} @ ${esc(p.price)}${has(p.sp) ? ' (SP ' + esc(p.sp) + ')' : ''}</div></td><td class="nowrap ${p.result === 'Won' ? 'won' : 'placed'}">${esc(p.result)}${has(p.finish) ? ' · ' + esc(p.finish) : ''}</td><td class="n won">${esc(signed(p.pl))}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">No winners or placed horses in this period.</td></tr>';
+  }
+  per.addEventListener('change', () => { period = per.value; renderSummary(); });
+
   // Live data: read straight from the "Horse Value Picks – data" Google Sheet (tab Days).
   // Falls back to the days/*.json copies in this repo if the sheet can't be read.
   const SHEET_ID = '15ES4FyrxTFiwxXm6DhDrgb75Yy8-HiEgNFsUOOniOsQ';
@@ -372,7 +463,7 @@ details p{margin:8px 0 0}
         try { when = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}).format(new Date(s.at)); } catch (e) {}
         $('updated').textContent = 'Last updated ' + when + (s.label ? ' (' + s.label + ')' : '') + (s.summary ? ': ' + s.summary : '');
       }
-      renderTotals(); renderSelect(); renderDay();
+      renderTotals(); renderSelect(); renderDay(); renderPeriodSelect(); renderSummary();
     } catch (e) {
       $('lead').textContent = 'The picks couldn’t load. Try refreshing the page.';
       $('rows').innerHTML = '<tr><td colspan="10" class="empty">The picks couldn’t load.</td></tr>';
